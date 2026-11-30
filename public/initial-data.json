@@ -1,6 +1,6 @@
 {
-  "version": "1.0.349",
-  "lastUpdated": "2026-11-27T00:58:13Z",
+  "version": "1.0.350",
+  "lastUpdated": "2026-11-30T01:21:15Z",
   "apis": [
     {
       "id": "volcengine",
@@ -34,6 +34,102 @@
     }
   ],
   "records": [
+    {
+      "id": "2026-11-29-1",
+      "date": "2026-11-29",
+      "apiCosts": [
+        {
+          "apiId": "volcengine",
+          "cost": 0.47
+        },
+        {
+          "apiId": "zikl",
+          "cost": 2.22
+        },
+        {
+          "apiId": "tangguo",
+          "cost": 0
+        },
+        {
+          "apiId": "123api",
+          "cost": 0.77
+        },
+        {
+          "apiId": "manxiaobai",
+          "cost": 2.77
+        },
+        {
+          "apiId": "xinshijie",
+          "cost": 2.36
+        }
+      ],
+      "imageCount": 828,
+      "totalCost": 8.59
+    },
+    {
+      "id": "2026-11-28-1",
+      "date": "2026-11-28",
+      "apiCosts": [
+        {
+          "apiId": "volcengine",
+          "cost": 0.59
+        },
+        {
+          "apiId": "zikl",
+          "cost": 2.32
+        },
+        {
+          "apiId": "tangguo",
+          "cost": 0
+        },
+        {
+          "apiId": "123api",
+          "cost": 3.08
+        },
+        {
+          "apiId": "manxiaobai",
+          "cost": 2.73
+        },
+        {
+          "apiId": "xinshijie",
+          "cost": 0.87
+        }
+      ],
+      "imageCount": 681,
+      "totalCost": 9.59
+    },
+    {
+      "id": "2026-11-27-1",
+      "date": "2026-11-27",
+      "apiCosts": [
+        {
+          "apiId": "volcengine",
+          "cost": 2.74
+        },
+        {
+          "apiId": "zikl",
+          "cost": 6.13
+        },
+        {
+          "apiId": "tangguo",
+          "cost": 0
+        },
+        {
+          "apiId": "123api",
+          "cost": 1.54
+        },
+        {
+          "apiId": "manxiaobai",
+          "cost": 0.22
+        },
+        {
+          "apiId": "xinshijie",
+          "cost": 6.2
+        }
+      ],
+      "imageCount": 1375,
+      "totalCost": 16.83
+    },
     {
       "id": "2026-11-26-1",
       "date": "2026-11-26",

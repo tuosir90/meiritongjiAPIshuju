@@ -25,6 +25,7 @@ const DEFAULT_APIS = [
   { id: '123api', name: 'APIMart', color: '#f59e0b' },
   { id: 'manxiaobai', name: '馒小白', color: '#8b5cf6' },
   { id: 'xinshijie', name: '新世界API', color: '#14b8a6' },
+  { id: 'tk1688', name: 'tk1688', color: '#ef4444' },
 ];
 
 function convertDateToIso(dateValue) {
@@ -76,8 +77,23 @@ function normalizeRow(row, header = []) {
       api123Val: pickByHeader(row, header, ['APIMart']),
       manxiaobaiVal: pickByHeader(row, header, ['馒小白']),
       xinshijieVal: pickByHeader(row, header, ['新世界API']),
+      tk1688Val: pickByHeader(row, header, ['tk1688', 'TK1688']),
       legacyOtuaiVal: pickByHeader(row, header, ['章鱼哥AI']),
       countVal: pickByHeader(row, header, ['总生图数']),
+    };
+  }
+  if (row.length >= 10) {
+    return {
+      dateVal: row[0],
+      volcVal: row[1],
+      ziklVal: row[2],
+      tangguoVal: row[3],
+      api123Val: row[4],
+      manxiaobaiVal: row[5],
+      xinshijieVal: row[6],
+      tk1688Val: row[7],
+      legacyOtuaiVal: row[8],
+      countVal: row[9],
     };
   }
   if (row.length >= 9) {
@@ -89,6 +105,7 @@ function normalizeRow(row, header = []) {
       api123Val: row[4],
       manxiaobaiVal: row[5],
       xinshijieVal: row[6],
+      tk1688Val: null,
       legacyOtuaiVal: row[7],
       countVal: row[8],
     };
@@ -102,6 +119,7 @@ function normalizeRow(row, header = []) {
       api123Val: row[4],
       manxiaobaiVal: row[5],
       xinshijieVal: null,
+      tk1688Val: null,
       legacyOtuaiVal: row[6],
       countVal: row[7],
     };
@@ -115,6 +133,7 @@ function normalizeRow(row, header = []) {
       api123Val: row[4],
       manxiaobaiVal: row[5],
       xinshijieVal: null,
+      tk1688Val: null,
       legacyOtuaiVal: null,
       countVal: row[6],
     };
@@ -128,6 +147,7 @@ function normalizeRow(row, header = []) {
       api123Val: row[4],
       manxiaobaiVal: null,
       xinshijieVal: null,
+      tk1688Val: null,
       legacyOtuaiVal: null,
       countVal: row[5],
     };
@@ -146,7 +166,7 @@ function normalizeRow(row, header = []) {
 }
 
 function buildRecord(row, rowNumber, header = []) {
-  const { dateVal, volcVal, ziklVal, tangguoVal, api123Val, manxiaobaiVal, xinshijieVal, countVal } = normalizeRow(row, header);
+  const { dateVal, volcVal, ziklVal, tangguoVal, api123Val, manxiaobaiVal, xinshijieVal, tk1688Val, countVal } = normalizeRow(row, header);
   const date = convertDateToIso(dateVal);
   if (!date) {
     return { warning: `行 ${rowNumber}: 日期格式无效，已跳过` };
@@ -159,11 +179,12 @@ function buildRecord(row, rowNumber, header = []) {
   const api123 = parseNumber(api123Val) ?? 0;
   const manxiaobai = parseNumber(manxiaobaiVal) ?? 0;
   const xinshijie = parseNumber(xinshijieVal) ?? 0;
+  const tk1688 = parseNumber(tk1688Val) ?? 0;
   if ([volc, zikl, tangguo, count].some((value) => value === null)) {
     return { warning: `日期 ${date} 数据不完整，已跳过` };
   }
 
-  const totalCost = Math.round((volc + zikl + tangguo + api123 + manxiaobai + xinshijie) * 100) / 100;
+  const totalCost = Math.round((volc + zikl + tangguo + api123 + manxiaobai + xinshijie + tk1688) * 100) / 100;
   return {
     record: {
       id: `${date}-1`,
@@ -175,6 +196,7 @@ function buildRecord(row, rowNumber, header = []) {
         { apiId: '123api', cost: api123 },
         { apiId: 'manxiaobai', cost: manxiaobai },
         { apiId: 'xinshijie', cost: xinshijie },
+        { apiId: 'tk1688', cost: tk1688 },
       ],
       imageCount: Math.floor(count),
       totalCost,
@@ -190,8 +212,19 @@ function hasLegacyOtuaiCost(record) {
   return Boolean(record?.apiCosts?.some((cost) => cost.apiId === 'otuai'));
 }
 
-function ensureXinshijieZeroCost(record) {
-  if (!record || record.apiCosts?.some((cost) => cost.apiId === 'xinshijie')) {
+function ensureHistoricalZeroCosts(record) {
+  if (!record) {
+    return { record, changed: false };
+  }
+  const existingCosts = Array.isArray(record.apiCosts) ? record.apiCosts : [];
+  const additions = [];
+  if (!existingCosts.some((cost) => cost.apiId === 'xinshijie')) {
+    additions.push({ apiId: 'xinshijie', cost: 0 });
+  }
+  if (!existingCosts.some((cost) => cost.apiId === 'tk1688')) {
+    additions.push({ apiId: 'tk1688', cost: 0 });
+  }
+  if (additions.length === 0) {
     return { record, changed: false };
   }
 
@@ -199,8 +232,8 @@ function ensureXinshijieZeroCost(record) {
     record: {
       ...record,
       apiCosts: [
-        ...(Array.isArray(record.apiCosts) ? record.apiCosts : []),
-        { apiId: 'xinshijie', cost: 0 },
+        ...existingCosts,
+        ...additions,
       ],
     },
     changed: true,
@@ -281,7 +314,7 @@ function syncRecords() {
   for (const [date, record] of parsedByDate.entries()) {
     const existing = recordsByDate.get(date);
     if (existing && hasLegacyOtuaiCost(existing) && !ALLOW_HISTORY_OVERWRITE) {
-      const { record: protectedRecord, changed } = ensureXinshijieZeroCost(existing);
+      const { record: protectedRecord, changed } = ensureHistoricalZeroCosts(existing);
       if (changed) {
         recordsByDate.set(date, protectedRecord);
         changedDates.push(date);
@@ -291,6 +324,13 @@ function syncRecords() {
     }
     if (!existing || !isSameRecord(existing, record)) {
       recordsByDate.set(date, record);
+      changedDates.push(date);
+    }
+  }
+  for (const [date, existing] of recordsByDate.entries()) {
+    const { record: migratedRecord, changed } = ensureHistoricalZeroCosts(existing);
+    if (changed) {
+      recordsByDate.set(date, migratedRecord);
       changedDates.push(date);
     }
   }

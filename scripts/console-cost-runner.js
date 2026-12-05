@@ -2,6 +2,7 @@
  * 控制台类消耗抓取共享运行器
  */
 
+const fs = require('fs');
 const { chromium } = require('playwright');
 const { pickAmountFromCandidates } = require('./cost-amount-extractor');
 const { launchChromium } = require('./browser-launcher');
@@ -22,13 +23,16 @@ const DEFAULT_BLOCKING_MODAL_CLOSE_SELECTORS = [
   '.el-dialog__headerbtn',
 ];
 
-async function checkLogin(page) {
+async function checkLogin(page, config = {}) {
+  if (typeof config.isLoggedIn === 'function') {
+    return config.isLoggedIn(page);
+  }
   const url = page.url();
   return url.includes('/console') && !url.includes('/login');
 }
 
-async function waitForLogin(page, context, storageFile) {
-  if (await checkLogin(page)) {
+async function waitForLogin(page, context, storageFile, config = {}) {
+  if (await checkLogin(page, config)) {
     console.log('已登录状态');
     await context.storageState({ path: storageFile });
     console.log('登录状态已保存');
@@ -38,7 +42,7 @@ async function waitForLogin(page, context, storageFile) {
   console.log('等待手动登录...(登录成功后会自动继续)');
   for (let i = 0; i < 120; i++) {
     await page.waitForTimeout(2000);
-    if (await checkLogin(page)) {
+    if (await checkLogin(page, config)) {
       console.log('检测到登录成功！');
       await context.storageState({ path: storageFile });
       console.log('登录状态已保存到:', storageFile);
@@ -47,6 +51,47 @@ async function waitForLogin(page, context, storageFile) {
   }
 
   throw new Error('登录超时（4分钟）');
+}
+
+function readCookieStorage(storageFile, cookiesFile) {
+  const state = { cookies: [], origins: [] };
+  if (storageFile && fs.existsSync(storageFile)) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(storageFile, 'utf8'));
+      state.cookies = Array.isArray(saved.cookies) ? saved.cookies : [];
+      state.origins = Array.isArray(saved.origins) ? saved.origins : [];
+    } catch {
+      // Invalid saved state is handled by the normal login flow.
+    }
+  }
+
+  if (cookiesFile && fs.existsSync(cookiesFile)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(cookiesFile, 'utf8'));
+      const exported = Array.isArray(raw) ? raw : raw.cookies || [];
+      const merged = new Map(state.cookies.map((cookie) => [`${cookie.name}|${cookie.domain}|${cookie.path}`, cookie]));
+      for (const cookie of exported) {
+        if (!cookie.name || cookie.value === undefined) continue;
+        const sameSite = String(cookie.sameSite || '').toLowerCase();
+        const normalized = {
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain || undefined,
+          path: cookie.path || '/',
+          expires: cookie.expirationDate ?? cookie.expires ?? -1,
+          httpOnly: Boolean(cookie.httpOnly),
+          secure: Boolean(cookie.secure),
+          sameSite: sameSite === 'strict' ? 'Strict' : sameSite === 'none' || sameSite === 'no_restriction' ? 'None' : 'Lax',
+        };
+        merged.set(`${normalized.name}|${normalized.domain}|${normalized.path}`, normalized);
+      }
+      state.cookies = [...merged.values()];
+    } catch {
+      // Invalid exported cookies are handled by the normal login flow.
+    }
+  }
+
+  return state.cookies.length > 0 || state.origins.length > 0 ? state : null;
 }
 
 async function clickSearchButton(page, searchSelectors) {
@@ -156,6 +201,26 @@ async function fillSingleInput(page, input, value) {
   await page.waitForTimeout(500);
 }
 
+async function readStatisticalQuota(page, options) {
+  // Rolling digits expose the actual amount in aria-label; their text contains every digit.
+  const rolling = page.getByText('统计额度', { exact: true }).first().locator('..').locator('.na-roll').first();
+  if (await rolling.count()) {
+    const label = await rolling.getAttribute('aria-label');
+    const match = label?.trim().match(/^[¥￥$]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)$/);
+    return match ? match[1].replaceAll(',', '') : null;
+  }
+
+  const statsText = await page.locator('text=统计额度').first().locator('..').textContent().catch(() => null);
+  const areaText = await page
+    .locator(options.amountAreaSelector ?? '.el-card, [class*="card"]')
+    .filter({ hasText: '资源消耗' })
+    .first()
+    .textContent()
+    .catch(() => null);
+  const bodyText = await page.locator('body').innerText().catch(() => '');
+  return pickAmountFromCandidates([statsText, areaText, bodyText]);
+}
+
 async function searchAndExtract(page, dateInfo, options) {
   console.log('\n开始提取数据...');
   await page.screenshot({ path: 'debug-page.png' });
@@ -193,15 +258,7 @@ async function searchAndExtract(page, dateInfo, options) {
   await page.screenshot({ path: 'debug-after-search.png' });
 
   console.log('提取统计额度...');
-  const statsText = await page.locator('text=统计额度').first().locator('..').textContent().catch(() => null);
-  const areaText = await page
-    .locator(options.amountAreaSelector ?? '.el-card, [class*="card"]')
-    .filter({ hasText: '资源消耗' })
-    .first()
-    .textContent()
-    .catch(() => null);
-  const bodyText = await page.locator('body').innerText().catch(() => '');
-  const amount = pickAmountFromCandidates([statsText, areaText, bodyText]);
+  const amount = await readStatisticalQuota(page, options);
 
   if (amount !== null) {
     console.log(`统计额度: ${amount}`);
@@ -226,8 +283,9 @@ async function runConsoleCostCrawler(options) {
   console.log('');
 
   const browser = await launchChromium(chromium, { headless: options.config.headless });
-  const context = options.hasStoredAuth()
-    ? await browser.newContext({ storageState: options.config.storageFile })
+  const storageState = readCookieStorage(options.config.storageFile, options.config.cookiesFile);
+  const context = storageState
+    ? await browser.newContext({ storageState })
     : await browser.newContext();
   const page = await context.newPage();
 
@@ -240,7 +298,7 @@ async function runConsoleCostCrawler(options) {
 
     await page.goto(options.config.url, { waitUntil: 'domcontentloaded', timeout: options.config.timeout });
     await page.waitForTimeout(2000);
-    await waitForLogin(page, context, options.config.storageFile);
+    await waitForLogin(page, context, options.config.storageFile, options.config);
 
     for (let i = 0; i < missingDates.length; i++) {
       const dateInfo = missingDates[i];
@@ -276,6 +334,7 @@ async function runConsoleCostCrawler(options) {
 }
 
 module.exports = {
+  readStatisticalQuota,
   runConsoleCostCrawler,
   clickSearchButton,
   clickConfirmButton,

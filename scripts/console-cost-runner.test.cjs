@@ -4,8 +4,18 @@ const test = require('node:test');
 const {
   clickConfirmButton,
   clickSearchButton,
+  readStatisticalQuota,
   dismissBlockingNoticeModals,
 } = require('./console-cost-runner.js');
+
+test('reads the accessible quota rather than the rolling digit strip', async () => {
+  const locator = { count: async () => 1, getAttribute: async () => '¥1,234.56' };
+  const card = { locator: () => ({ first: () => locator }) };
+  const page = { getByText: () => ({ first: () => ({ locator: () => card }) }) };
+  assert.equal(await readStatisticalQuota(page, {}), '1234.56');
+  locator.getAttribute = async () => 'loading';
+  assert.equal(await readStatisticalQuota(page, {}), null);
+});
 
 test('clickSearchButton waits for a delayed visible search button', async () => {
   let checks = 0;

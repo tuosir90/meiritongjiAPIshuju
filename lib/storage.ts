@@ -18,6 +18,7 @@ const DEFAULT_APIS: ApiConfig[] = [
   { id: "123api", name: "APIMart", color: "#f59e0b" },
   { id: "manxiaobai", name: "馒小白", color: "#8b5cf6" },
   { id: "xinshijie", name: "新世界API", color: "#14b8a6" },
+  { id: "tk1688", name: "tk1688", color: "#ef4444" },
 ];
 
 /**

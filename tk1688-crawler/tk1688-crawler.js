@@ -23,14 +23,15 @@ function getApiKey() {
   return key;
 }
 
-function toUnixSeconds(date) {
-  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 1000);
+function toBeijingMidnightSeconds(date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), -8) / 1000;
 }
 
 async function fetchJson(url, apiKey) {
   const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
-  const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(`tk1688 面板 API HTTP ${response.status}`);
+  const payload = await response.json();
+  if (payload?.success !== true) throw new Error(`tk1688 面板 API ${new URL(url).pathname} 查询失败`);
   return payload;
 }
 
@@ -38,17 +39,30 @@ async function collectAmount(targetDate) {
   const apiKey = getApiKey();
   const endDate = new Date(targetDate);
   endDate.setDate(endDate.getDate() + 1);
+  const startTimestamp = toBeijingMidnightSeconds(targetDate);
+  const endTimestamp = toBeijingMidnightSeconds(endDate) - 1;
   const [status, usage] = await Promise.all([
     fetchJson(`${CONFIG.apiBaseUrl}/status`, apiKey),
-    fetchJson(`${CONFIG.apiBaseUrl}/data/self?start_timestamp=${toUnixSeconds(targetDate)}&end_timestamp=${toUnixSeconds(endDate)}&default_time=hour`, apiKey),
+    fetchJson(`${CONFIG.apiBaseUrl}/data/self?start_timestamp=${startTimestamp}&end_timestamp=${endTimestamp}&default_time=day`, apiKey),
   ]);
   const quotaPerUnit = Number(status?.data?.quota_per_unit);
-  const rows = Array.isArray(usage?.data) ? usage.data : [];
-  const quota = rows.reduce((sum, row) => sum + (Number(row?.quota) || 0), 0);
+  const exchangeRate = Number(status?.data?.payment_fx_rate_cny_per_usd);
   if (!Number.isFinite(quotaPerUnit) || quotaPerUnit <= 0) throw new Error('tk1688 quota_per_unit 无效');
-  const amount = Number((quota / quotaPerUnit).toFixed(6));
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0 || exchangeRate >= 100) throw new Error('tk1688 人民币展示汇率无效');
+  const rows = usage.data;
+  if (!Array.isArray(rows)) throw new Error('tk1688 消耗趋势数据格式无效');
+  const quota = rows.reduce((sum, row) => sum + Number(row?.quota ?? NaN), 0);
+  if (!Number.isFinite(quota)) throw new Error('tk1688 quota 无效');
+  const rawAmount = quota / quotaPerUnit * exchangeRate;
+  const digits = Math.abs(rawAmount) >= 1 ? 2 : 4;
+  const minimumNonZero = 10 ** -digits;
+  const displayAmount = Math.sign(rawAmount) * Math.max(Math.abs(rawAmount), minimumNonZero);
+  const amount = Number(new Intl.NumberFormat('en-US', {
+    useGrouping: false,
+    maximumFractionDigits: digits,
+  }).format(displayAmount));
   const displayDate = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
-  console.log(`tk1688 面板 API: 日期=${displayDate} 记录数=${rows.length} quota=${quota} quota_per_unit=${quotaPerUnit} 金额=${amount}`);
+  console.log(`tk1688 消耗趋势: 日期=${displayDate} 记录数=${rows.length} quota=${quota} quota_per_unit=${quotaPerUnit} 人民币汇率=${exchangeRate} 金额=¥${amount}`);
   return amount;
 }
 

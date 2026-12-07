@@ -59,7 +59,14 @@ export function RecordsTable({ records, apis, onEdit, onDelete }: RecordsTablePr
           const apiCost = row.original.apiCosts.find(
             (ac: any) => ac.apiId === api.id
           );
-          return apiCost ? formatCurrency(apiCost.cost) : "¥0.00";
+          if (!apiCost) return "¥0.00";
+          if (api.id === "tk1688") {
+            return formatCurrency(apiCost.cost, {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: Math.abs(apiCost.cost) < 1 ? 4 : 2,
+            });
+          }
+          return formatCurrency(apiCost.cost);
         },
       })),
       {

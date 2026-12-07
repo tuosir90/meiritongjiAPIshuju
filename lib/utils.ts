@@ -11,10 +11,14 @@ export function cn(...inputs: ClassValue[]) {
 /**
  * 格式化货币
  */
-export function formatCurrency(amount: number): string {
+export function formatCurrency(
+  amount: number,
+  options?: Pick<Intl.NumberFormatOptions, "minimumFractionDigits" | "maximumFractionDigits">
+): string {
   return new Intl.NumberFormat("zh-CN", {
     style: "currency",
     currency: "CNY",
+    ...options,
   }).format(amount);
 }
 

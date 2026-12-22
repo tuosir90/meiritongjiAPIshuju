@@ -1,6 +1,6 @@
 {
-  "version": "1.0.370",
-  "lastUpdated": "2026-12-21T02:09:28Z",
+  "version": "1.0.371",
+  "lastUpdated": "2026-12-22T01:11:03Z",
   "apis": [
     {
       "id": "volcengine",
@@ -39,6 +39,42 @@
     }
   ],
   "records": [
+    {
+      "id": "2026-12-21-1",
+      "date": "2026-12-21",
+      "apiCosts": [
+        {
+          "apiId": "volcengine",
+          "cost": 3.8
+        },
+        {
+          "apiId": "zikl",
+          "cost": 1.67
+        },
+        {
+          "apiId": "tangguo",
+          "cost": 0
+        },
+        {
+          "apiId": "123api",
+          "cost": 0
+        },
+        {
+          "apiId": "manxiaobai",
+          "cost": 2.46
+        },
+        {
+          "apiId": "xinshijie",
+          "cost": 4.84
+        },
+        {
+          "apiId": "tk1688",
+          "cost": 4.74
+        }
+      ],
+      "imageCount": 1383,
+      "totalCost": 17.51
+    },
     {
       "id": "2026-12-20-1",
       "date": "2026-12-20",
